@@ -61,7 +61,7 @@ on:
       pie_wifi:
         description: 'Pakai driver WiFi Pie (CAF 7.2, seri 4.1.30.x): 3 folder WiFi dikembalikan ke kondisi SEBELUM commit ec8656af (README SkyWalker). Untuk tes hotspot limited'
         type: boolean
-        default: false
+        default: true
       wifi_donor:
         description: 'Opsional: owner/repo donor driver WiFi (copy qcacld-3.0, fw-api, qca-wifi-host-cmn dari sana). Kosong = mati. Diabaikan kalau pie_wifi dicentang'
         required: false
@@ -680,7 +680,7 @@ jobs:
         if: success()
         uses: actions/upload-artifact@v4
         with:
-          name: Kernel-Build-X00TD-4.4-MIUI-a10${{ github.event.inputs.toolchain }}-${{ github.event.inputs.enable_ksu == 'true' && (github.event.inputs.enable_susfs == 'true' && format('KSU-SUSFS-{0}', github.event.inputs.ksu_fork) || format('KSU-{0}', github.event.inputs.ksu_fork)) || 'NOKSU' }}${{ github.event.inputs.pie_wifi == 'true' && '-piewifi' || (github.event.inputs.wifi_donor != '' && '-donorwifi' || '') }}-${{ github.run_id }}
+          name: Kernel-Build-X00TD-4.4-a10${{ github.event.inputs.toolchain }}-${{ github.event.inputs.enable_ksu == 'true' && (github.event.inputs.enable_susfs == 'true' && format('KSU-SUSFS-{0}', github.event.inputs.ksu_fork) || format('KSU-{0}', github.event.inputs.ksu_fork)) || 'NOKSU' }}${{ github.event.inputs.pie_wifi == 'true' && '-piewifi' || (github.event.inputs.wifi_donor != '' && '-donorwifi' || '') }}-${{ github.run_id }}
           path: kernel/out/arch/arm64/boot/Image.gz-dtb
           if-no-files-found: warn
       - name: Save ccache (tetap disimpan walau build gagal)
