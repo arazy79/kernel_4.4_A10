@@ -5,7 +5,7 @@ on:
       repo:
         description: 'Repository kernel (format owner/repo, JANGAN full URL)'
         required: true
-        default: 'arazy79/kernel_4.4'
+        default: 'arazy79/kernel_4.4_A10'
       branch:
         description: 'Branch / tag / commit yang di-checkout'
         required: true
