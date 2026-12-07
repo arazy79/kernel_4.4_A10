@@ -91,6 +91,7 @@ jobs:
           ref: ${{ github.event.inputs.branch }}
           path: kernel
           submodules: recursive
+          
       - name: Enable LED Vibration (LV / haptic)
         if: ${{ github.event.inputs.led_haptic == 'true' }}
         working-directory: kernel
@@ -99,10 +100,22 @@ jobs:
           SHA=e7ea2a83ab6c55e62148309eeb6fe9a54bbf8a20
           git config --global user.email "ci@github.com"
           git config --global user.name "GitHub Actions"
+
+          # checkout@v4 default-nya shallow (fetch-depth: 1). Commit lama gak ikut,
+          # jadi fetch per-SHA dulu. Kalau gagal, unshallow (lebih lambat tapi aman).
           if ! git cat-file -e "$SHA^{commit}" 2>/dev/null; then
-            echo "::error::commit $SHA tidak ada di repo/branch ini. Commit ini cuma ada di branch r5/hmp dan r5/eas. Branch sekarang: ${{ github.event.inputs.branch }}"
+            echo "commit $SHA belum ada di shallow clone, fetch per-SHA..."
+            git fetch -q --depth=2 origin "$SHA" || {
+              echo "fetch per-SHA gagal, ambil seluruh history (lebih lama)..."
+              git fetch -q --unshallow origin || git fetch -q origin
+            }
+          fi
+
+          if ! git cat-file -e "$SHA^{commit}" 2>/dev/null; then
+            echo "::error::commit $SHA tidak ada di repo/branch ini. Cek di browser: https://github.com/${{ github.event.inputs.repo }}/commit/$SHA"
             exit 1
           fi
+
           if git revert --no-commit "$SHA" 2>/dev/null; then
             if git commit -q -m "Enable LED Vibration"; then
               echo "OK: LED Vibration diaktifkan (revert $SHA)"
@@ -114,6 +127,7 @@ jobs:
             git revert --abort 2>/dev/null || true
             echo "::warning::git revert gagal (kemungkinan udah di-revert / udah LV, atau ada konflik). Build lanjut dengan state sekarang."
           fi
+          
       - name: Use Pie (CAF 7.2) WiFi drivers
         if: ${{ github.event.inputs.pie_wifi == 'true' }}
         working-directory: kernel
