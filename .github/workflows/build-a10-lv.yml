@@ -73,7 +73,7 @@ on:
       led_haptic:
         description: 'LED Vibration (LV / haptic LED). Centang = LV, kosong = NLV (No LED Vibration). Cuma jalan di branch r5/hmp atau r5/eas'
         type: boolean
-        default: false
+        default: true
 jobs:
   build:
     # Runner DI-PIN, jangan ubuntu-latest. ubuntu-latest pindah ke Ubuntu 26.04 (gcc 15.2) dan itu
