@@ -78,7 +78,7 @@ on:
       enable_nomount:
         description: 'Enable NoMount path redirection (github.com/maxsteeel/nomount, kernel/README.md). Eksperimental untuk kernel 4.4; default MATI. Semua patch cuma di working tree runner, repo tetap bersih'
         type: boolean
-        default: false
+        default: true
       nomount_mode:
         description: 'module = CONFIG_NOMOUNT=m, build nomount.ko (LKM, buat ZIP NoMount via KernelSU/APatch) | built-in = CONFIG_NOMOUNT=y, dipanggang ke Image.gz'
         type: choice
