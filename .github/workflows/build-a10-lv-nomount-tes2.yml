@@ -506,13 +506,6 @@ jobs:
           grep -n 'fs/nomount/Kconfig' fs/Kconfig || true
           echo "NoMount setup done (ref: ${NOMOUNT_REF:-latest tag})"
           
-      - name: Debug key_type NoMount
-        run: |
-          echo "=== blok key_type di nomount.c ==="
-          grep -n -E "key_type|key_preparse|dummy_|nm_key|register_key" fs/nomount/nomount.c | head -80
-          echo "=== struct key_type kernel 4.4 ==="
-          sed -n '/^struct key_type {/,/^};/p' include/linux/key-type.h          
-          
       - name: NoMount compat fixes untuk kernel 4.4 (eksperimental)
         if: ${{ github.event.inputs.enable_nomount == 'true' }}
         working-directory: kernel
