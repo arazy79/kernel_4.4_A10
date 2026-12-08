@@ -506,14 +506,20 @@ jobs:
           grep -n 'fs/nomount/Kconfig' fs/Kconfig || true
           echo "NoMount setup done (ref: ${NOMOUNT_REF:-latest tag})"
           
-      - name: Debug key_type NoMount
+      - name: Debug key_type NoMount (full)
         if: ${{ github.event.inputs.enable_nomount == 'true' }}
         working-directory: kernel
         run: |
-          echo "=== blok key_type di nomount.c ==="
-          grep -n -E "key_type|key_preparse|dummy_|nm_key|register_key" fs/nomount/nomount.c | head -80 || true
-          echo "=== struct key_type kernel 4.4 ==="
-          sed -n '/^struct key_type {/,/^};/p' include/linux/key-type.h || true
+          echo "=== nomount.c: blok key_type lengkap ==="
+          sed -n '2300,2370p' fs/nomount/nomount.c
+          echo "=== nomount.c: semua referensi key ==="
+          grep -n -E "key_type|key_preparse|dummy_|nm_key|register_key|unregister_key|add_key|request_key" fs/nomount/nomount.c || true
+          echo "=== nomount.h: semua referensi key ==="
+          grep -n -E "key_type|key_preparse|dummy_|nm_key|register_key|unregister_key|add_key|request_key" fs/nomount/nomount.h || true
+          echo "=== kernel 4.4: struct key_type ==="
+          sed -n '/^struct key_type {/,/^};/p' include/linux/key-type.h
+          echo "=== kernel 4.4: key_preparsed_payload ==="
+          sed -n '/^struct key_preparsed_payload {/,/^};/p' include/linux/key-type.h
           
       - name: NoMount compat fixes untuk kernel 4.4 (eksperimental)
         if: ${{ github.event.inputs.enable_nomount == 'true' }}
