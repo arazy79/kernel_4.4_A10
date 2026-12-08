@@ -598,10 +598,44 @@ jobs:
 
           # 11) revert include key-type.h -> key.h (key-type.h memang ada di 4.4, jangan diganti)
           perl -0777 -i -pe 's/#if LINUX_VERSION_CODE >= KERNEL_VERSION\(4, 8, 0\)\n#include <linux\/key-type\.h>\n#else\n#include <linux\/key\.h>\n#endif/#include <linux\/key-type.h>/s' "$H"
+          
+          # 12) 4.4: full_name_hash hanya 2 argumen (tanpa salt)
+          perl -0777 -i -pe '
+            s/full_name_hash\(dir, n->name, n->len\)/full_name_hash(n->name, n->len)/;
+            s/full_name_hash\(\(const void \*\)\(unsigned long\)NM_MAGIC_SIG, name, len\)/full_name_hash(name, len)/;
+          ' "$H" "$C"
+
+          # 13) 4.4: rename tanpa parameter flags
+          perl -0777 -i -pe '
+            s/orig_iop->rename\(IDMAP_CALL old_dir, old_dentry, new_dir, new_dentry, flags\)/orig_iop->rename(old_dir, old_dentry, new_dir, new_dentry)/;
+          ' "$C"
+
+          # 14) 4.4: inode_operations tidak punya get_link -> hapus fungsi & assignment
+          sed -i --follow-symlinks '/^    \.get_link = nm_get_link,$/d' "$C"
+          awk '
+            /^static const char \*nm_get_link\(/ { skip=1; next }
+            skip==1 && /^}$/ { skip=0; next }
+            skip==1 { next }
+            { print }
+          ' "$C" > "$C.tmp" && mv "$C.tmp" "$C"
+
+          # 15) 4.4: xattr API lama -> vfs_getxattr 4 argumen, handler get/set tanpa inode
+          perl -0777 -i -pe '
+            s/__vfs_getxattr\(info->r_path\.dentry, d_inode\(info->r_path\.dentry\), /vfs_getxattr(info->r_path.dentry, /;
+            s/proxy->orig->get\(proxy->orig, dentry, inode, name, buffer, size FLAGS_VAL\)/proxy->orig->get(proxy->orig, dentry, name, buffer, size FLAGS_VAL)/;
+            s/proxy->orig->set\(proxy->orig, IDMAP_CALL dentry, inode, name, buffer, size, flags\)/proxy->orig->set(proxy->orig, IDMAP_CALL dentry, name, buffer, size, flags)/;
+          ' "$C"
+
+          # 16) 4.4: read_iter/write_iter memang ada -> hapus guard #if >=4.9 yang salah
+          perl -0777 -i -pe '
+            s/#if LINUX_VERSION_CODE >= KERNEL_VERSION\(4, 9, 0\)\n(?=static ssize_t nm_read_iter\()//;
+            s/#endif\n#if LINUX_VERSION_CODE >= KERNEL_VERSION\(4, 9, 0\)\n(\.read_iter = nm_read_iter,\n\.write_iter = nm_write_iter,\n)#endif\n/$1/;
+          ' "$C"
 
           echo "--- cek guard yang terpasang ---"
           grep -nE 'LINUX_VERSION_CODE >= KERNEL_VERSION\(4, (9|11|18|8)' "$H" "$C" | head -40 || true
           echo "::warning::NoMount belum pernah dijamin boot di 4.4. Kalau compile error (mis. get_link signature, fscrypt, xattr), tempel lognya buat ditambah sed di step ini."
+          
       - name: Select toolchain
         env:
           TOOLCHAIN: ${{ github.event.inputs.toolchain }}
