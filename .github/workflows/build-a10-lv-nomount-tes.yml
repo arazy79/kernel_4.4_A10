@@ -1,4 +1,4 @@
-name: -- build 4.4 r5 HMP a10 wifi/hotspot LV nomount tes
+name: -- build 4.4 r5 HMP a10 wifi/hotspot LV nomount test
 on:
   workflow_dispatch:
     inputs:
@@ -82,7 +82,7 @@ on:
       nomount_mode:
         description: 'module = CONFIG_NOMOUNT=m, build nomount.ko (LKM, buat ZIP NoMount via KernelSU/APatch) | built-in = CONFIG_NOMOUNT=y, dipanggang ke Image.gz'
         type: choice
-        default: 'module'
+        default: ''built-in'
         options:
           - module
           - built-in
@@ -363,6 +363,7 @@ jobs:
             echo "OK: simbol SELinux untuk BakaSU sudah non-static"
           fi
           echo "compat fixes selesai"
+          
       - name: Apply SuSFS kernel patch + inline hooks
         if: ${{ github.event.inputs.enable_ksu == 'true' && github.event.inputs.enable_susfs == 'true' }}
         working-directory: kernel
@@ -719,6 +720,7 @@ jobs:
           echo "ccache cache-hit: ${{ steps.ccache_restore.outputs.cache-hit }} | matched key: ${{ steps.ccache_restore.outputs.cache-matched-key }}"
           FOUND=$(find kernel/arch/arm64/configs -name "${{ github.event.inputs.defconfig }}" | head -1)
           [ -n "$FOUND" ] && echo "FOUND: $FOUND" || echo "NOT FOUND: ${{ github.event.inputs.defconfig }}"
+          
       - name: Make defconfig
         working-directory: kernel
         env:
@@ -767,35 +769,44 @@ jobs:
               echo "# CONFIG_KSU_DEBUG is not set" >> out/.config
             fi
           fi
-          # NoMount: =y (built-in ke Image.gz) | =m (LKM nomount.ko) | OFF eksplisit
-          # (Kconfig NoMount default y, jadi kalau OFF harus eksplisit dinonaktifkan biar tidak ikut ter-build)
+          # Atur NoMount di konfigurasi build runner, bukan di defconfig repo.
           if [ "$ENABLE_NOMOUNT" = "true" ]; then
-            if [ "$NOMOUNT_MODE" = "module" ]; then
-              echo "CONFIG_NOMOUNT=m" >> out/.config
-              echo "NoMount: module (LKM nomount.ko, dibangun di step terpisah)"
-            else
-              echo "CONFIG_NOMOUNT=y" >> out/.config
-              echo "NoMount: built-in (dipanggang ke Image.gz)"
-            fi
+            scripts/config --file out/.config --enable KEYS
+            case "$NOMOUNT_MODE" in
+              built-in)
+                scripts/config --file out/.config --enable NOMOUNT
+                NM_EXPECTED=y
+                ;;
+              module)
+                scripts/config --file out/.config --module NOMOUNT
+                NM_EXPECTED=m
+                ;;
+              *)
+                echo "::error::nomount_mode tidak dikenal: $NOMOUNT_MODE"
+                exit 1
+                ;;
+            esac
           else
-            echo "# CONFIG_NOMOUNT is not set" >> out/.config
+            scripts/config --file out/.config --disable NOMOUNT
           fi
-            # NoMount pakai key_type (register_key_type/unregister_key_type).
-            # Di 4.4, kalau CONFIG_KEYS mati, struct key_type incomplete -> error
-            # "storage size isn't known" + "no member named instantiate".
-            echo "CONFIG_KEYS=y" >> out/.config
-            echo "NoMount: CONFIG_KEYS=y diaktifkan (dibutuhkan NoMount)"
-          else
-            echo "# CONFIG_NOMOUNT is not set" >> out/.config
-          fi
-          # speed-up: debug info tidak ikut ke Image.gz-dtb, tapi bikin compile + link jauh lebih lama
-          echo "# CONFIG_DEBUG_INFO is not set" >> out/.config
+
+          scripts/config --file out/.config --disable DEBUG_INFO
           make ARCH=arm64 O=out $TC_MAKE_ARGS olddefconfig
-          echo "=== CONFIG_KSU* setelah olddefconfig ==="
-          grep -n "CONFIG_KSU" out/.config || echo "(tidak ada)"
-          echo "=== CONFIG_NOMOUNT* setelah olddefconfig ==="
-          grep -n "CONFIG_NOMOUNT" out/.config || echo "(tidak ada)"
-          grep -n "CONFIG_DEBUG_INFO" out/.config || true
+
+          echo "=== Konfigurasi setelah olddefconfig ==="
+          grep -nE '^(CONFIG_(KSU[^=]*|NOMOUNT|KEYS|DEBUG_INFO)=|# CONFIG_(NOMOUNT|KEYS|DEBUG_INFO) is not set$)' out/.config || true
+
+          if [ "$ENABLE_NOMOUNT" = "true" ]; then
+            if ! grep -qx 'CONFIG_KEYS=y' out/.config; then
+              echo "::error::CONFIG_KEYS=y tidak bertahan setelah olddefconfig"
+              exit 1
+            fi
+            if ! grep -qx "CONFIG_NOMOUNT=$NM_EXPECTED" out/.config; then
+              echo "::error::CONFIG_NOMOUNT=$NM_EXPECTED tidak bertahan setelah olddefconfig"
+              exit 1
+            fi
+          fi
+          
       - name: Build kernel
         working-directory: kernel
         run: |
