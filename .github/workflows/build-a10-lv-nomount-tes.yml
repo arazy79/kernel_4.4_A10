@@ -82,7 +82,7 @@ on:
       nomount_mode:
         description: 'module = CONFIG_NOMOUNT=m, build nomount.ko (LKM, buat ZIP NoMount via KernelSU/APatch) | built-in = CONFIG_NOMOUNT=y, dipanggang ke Image.gz'
         type: choice
-        default: ''built-in'
+        default: 'built-in'
         options:
           - module
           - built-in
