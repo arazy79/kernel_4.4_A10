@@ -632,6 +632,15 @@ jobs:
             s/#endif\n#if LINUX_VERSION_CODE >= KERNEL_VERSION\(4, 9, 0\)\n(\.read_iter = nm_read_iter,\n\.write_iter = nm_write_iter,\n)#endif\n/$1/;
           ' "$C"
 
+          # 17) hapus #endif orphan dari guard read_iter/write_iter yang salah
+          # (fix #16 menghapus #if pembukanya, tapi #endif penutupnya di line ~752 masih ada)
+          awk '
+            /^static ssize_t nm_write_iter\(/ { w=1 }
+            w==1 && /^}$/ { pend=1; w=0 }
+            pend==1 && /^#endif$/ { pend=0; next }
+            { print }
+          ' "$C" > "$C.tmp" && mv "$C.tmp" "$C"
+          
           echo "--- cek guard yang terpasang ---"
           grep -nE 'LINUX_VERSION_CODE >= KERNEL_VERSION\(4, (9|11|18|8)' "$H" "$C" | head -40 || true
           echo "::warning::NoMount belum pernah dijamin boot di 4.4. Kalau compile error (mis. get_link signature, fscrypt, xattr), tempel lognya buat ditambah sed di step ini."
