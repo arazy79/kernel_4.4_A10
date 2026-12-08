@@ -78,7 +78,7 @@ on:
       enable_nomount:
         description: 'Enable NoMount path redirection (github.com/maxsteeel/nomount, kernel/README.md). Eksperimental untuk kernel 4.4; default MATI. Semua patch cuma di working tree runner, repo tetap bersih'
         type: boolean
-        default: true
+        default: false
       nomount_mode:
         description: 'module = CONFIG_NOMOUNT=m, build nomount.ko (LKM, buat ZIP NoMount via KernelSU/APatch) | built-in = CONFIG_NOMOUNT=y, dipanggang ke Image.gz'
         type: choice
@@ -577,6 +577,27 @@ jobs:
               printf '#endif\n'
             } >> "$C"
           fi
+          
+          # 9) 4.4: file_operations tidak punya iterate_shared -> pakai iterate (signature kompatibel di 4.4)
+          # Ganti global di .c dan .h, supaya semua referensi (deteksi, assignment, entry table) ikut keganti.
+          sed -i --follow-symlinks 's/iterate_shared/iterate/g' "$C" "$H"
+
+          # 10) 4.4: dummy key_type NoMount tidak kompatibel dengan API key lama -> matikan total.
+          # Bungkus seluruh blok key (nm_key_preparse + dummy_* + struct nm_key_type) dengan #if 0,
+          # lalu ganti register_key_type jadi no-op dan hapus unregister_key_type.
+          awk '
+            BEGIN { on=0; in_struct=0 }
+            /^static int nm_key_preparse\(/ && on==0 { print "#if 0"; on=1 }
+            on==1 && /^static struct key_type nm_key_type/ { in_struct=1 }
+            on==1 && in_struct==1 && /^};[[:space:]]*$/ { print; print "#endif"; on=0; in_struct=0; next }
+            { print }
+          ' "$C" > "$C.tmp" && mv "$C.tmp" "$C"
+
+          sed -i --follow-symlinks 's/int ret = register_key_type(&nm_key_type);/int ret = 0;/' "$C"
+          sed -i --follow-symlinks '/unregister_key_type(&nm_key_type);/d' "$C"
+
+          # 11) revert include key-type.h -> key.h (key-type.h memang ada di 4.4, jangan diganti)
+          perl -0777 -i -pe 's/#if LINUX_VERSION_CODE >= KERNEL_VERSION\(4, 8, 0\)\n#include <linux\/key-type\.h>\n#else\n#include <linux\/key\.h>\n#endif/#include <linux\/key-type.h>/s' "$H"
 
           echo "--- cek guard yang terpasang ---"
           grep -nE 'LINUX_VERSION_CODE >= KERNEL_VERSION\(4, (9|11|18|8)' "$H" "$C" | head -40 || true
