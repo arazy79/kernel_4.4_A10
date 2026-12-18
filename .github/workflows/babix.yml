@@ -878,24 +878,25 @@ jobs:
         run: |
           set -e
           DEFS="drivers/kernelsu/selinux/selinux_defs.h"
-          if [ -f "$DEFS" ]; then
-            if ! grep -q 'selinux_disabled' "$DEFS"; then
-              # Tambah alias: selinux_disabled -> selinux_disable (nama di kernel 4.4)
-              cat >> "$DEFS" <<'EOF'
+          [ -f "$DEFS" ] || { echo "::error::$DEFS tidak ada"; exit 1; }
 
-          /* Compat kernel 4.4: BakaSU pakai selinux_disabled, kernel pakai selinux_disable */
-          #ifndef selinux_disabled
-          #define selinux_disabled selinux_disable
-          #endif
-          EOF
-              echo "OK: selinux_disabled -> selinux_disable ditambah di $DEFS"
-            else
-              echo "SKIP: selinux_disabled sudah ada di $DEFS"
-            fi
+          # Cek alias beneran udah ada atau belum (bukan substring selinux_disabled biasa)
+          if ! grep -qE '^[[:space:]]*#define[[:space:]]+selinux_disabled[[:space:]]+' "$DEFS"; then
+            {
+              echo ''
+              echo '/* Kernel 4.4 compat: kernel punya selinux_disable (tanpa d), BakaSU nyari selinux_disabled */'
+              echo 'extern int selinux_disable;'
+              echo '#ifndef selinux_disabled'
+              echo '#define selinux_disabled selinux_disable'
+              echo '#endif'
+            } >> "$DEFS"
+            echo "OK: alias selinux_disabled -> selinux_disable ditambah"
           else
-            echo "::error::$DEFS tidak ada, step BakaSU setup mungkin gagal"
-            exit 1
+            echo "SKIP: alias sudah ada"
           fi
+
+          # Verifikasi
+          grep -n 'selinux_disabled' "$DEFS" | tail -5
           
       - name: Export selinux_disabled for BakaSU (kernel 4.4)
         if: ${{ github.event.inputs.enable_ksu == 'true' }}
