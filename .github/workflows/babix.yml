@@ -786,6 +786,18 @@ jobs:
           FOUND=$(find kernel/arch/arm64/configs -name "${{ github.event.inputs.defconfig }}" | head -1)
           [ -n "$FOUND" ] && echo "FOUND: $FOUND" || echo "NOT FOUND: ${{ github.event.inputs.defconfig }}"
           
+      - name: Debug config override source
+        working-directory: kernel
+        run: |
+           echo "=== Semua X00TD_defconfig ==="
+           find arch/arm64/configs -name "X00TD_defconfig" -print
+           echo "=== Yang dipilih workflow ==="
+           find arch/arm64/configs -name "${{ github.event.inputs.defconfig }}" | head -1
+           echo "=== Grep DISABLE di semua fragment ==="
+           grep -rn "SECURITY_SELINUX_DISABLE" arch/arm64/configs/ kernel/configs/ 2>/dev/null || true
+           echo "=== Grep BOOTPARAM di semua fragment ==="
+           grep -rn "SECURITY_SELINUX_BOOTPARAM" arch/arm64/configs/ kernel/configs/ 2>/dev/null || true
+    
       - name: Make defconfig
         working-directory: kernel
         env:
