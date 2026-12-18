@@ -73,7 +73,7 @@ on:
       led_haptic:
         description: 'LED Vibration (LV / haptic LED). Centang = LV, kosong = NLV (No LED Vibration). Cuma jalan di branch r5/hmp atau r5/eas'
         type: boolean
-        default: true
+        default: false
       # ===== NoMount (eksperimental, default OFF) =====
       enable_nomount:
         description: 'Enable NoMount path redirection (github.com/maxsteeel/nomount, kernel/README.md). Eksperimental untuk kernel 4.4; default MATI. Semua patch cuma di working tree runner, repo tetap bersih'
@@ -870,6 +870,31 @@ jobs:
               echo "::error::CONFIG_NOMOUNT=$NM_EXPECTED tidak bertahan setelah olddefconfig"
               exit 1
             fi
+          fi
+
+      - name: Fix selinux_disabled for kernel 4.4 (BakaSU compat)
+        if: ${{ github.event.inputs.enable_ksu == 'true' }}
+        working-directory: kernel
+        run: |
+          set -e
+          DEFS="drivers/kernelsu/selinux/selinux_defs.h"
+          if [ -f "$DEFS" ]; then
+            if ! grep -q 'selinux_disabled' "$DEFS"; then
+              # Tambah alias: selinux_disabled -> selinux_disable (nama di kernel 4.4)
+              cat >> "$DEFS" <<'EOF'
+
+          /* Compat kernel 4.4: BakaSU pakai selinux_disabled, kernel pakai selinux_disable */
+          #ifndef selinux_disabled
+          #define selinux_disabled selinux_disable
+          #endif
+          EOF
+              echo "OK: selinux_disabled -> selinux_disable ditambah di $DEFS"
+            else
+              echo "SKIP: selinux_disabled sudah ada di $DEFS"
+            fi
+          else
+            echo "::error::$DEFS tidak ada, step BakaSU setup mungkin gagal"
+            exit 1
           fi
           
       - name: Build kernel
