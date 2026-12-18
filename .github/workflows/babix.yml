@@ -877,26 +877,36 @@ jobs:
         working-directory: kernel
         run: |
           set -e
-          DEFS="drivers/kernelsu/selinux/selinux_defs.h"
-          [ -f "$DEFS" ] || { echo "::error::$DEFS tidak ada"; exit 1; }
 
-          # Cek alias beneran udah ada atau belum (bukan substring selinux_disabled biasa)
-          if ! grep -qE '^[[:space:]]*#define[[:space:]]+selinux_disabled[[:space:]]+' "$DEFS"; then
+          # 0) Pastikan CONFIG_SECURITY_SELINUX_DISABLE=y (default di 4.4 tapi kita pastikan)
+          scripts/config --file out/.config --enable SECURITY_SELINUX_DISABLE
+
+          DEFS="drivers/kernelsu/selinux/selinux_defs.h"
+          HOOKS="security/selinux/hooks.c"
+          [ -f "$DEFS" ] || { echo "::error::$DEFS tidak ada"; exit 1; }
+          [ -f "$HOOKS" ] || { echo "::error::$HOOKS tidak ada"; exit 1; }
+
+          # 1) Un-static selinux_disabled di kernel hooks.c
+          sed -i 's/^static int selinux_disabled/int selinux_disabled/' "$HOOKS"
+          sed -i 's/^static bool selinux_disabled/bool selinux_disabled/' "$HOOKS"
+          echo "--- hooks.c setelah sed ---"
+          grep -nE '^(int|bool) selinux_disabled' "$HOOKS" | head -5 || echo "(TIDAK KETEMU — variabel mungkin beda nama, lihat log) "
+
+          # 2) Tambah extern int selinux_disabled; di akhir selinux_defs.h
+          if ! grep -q 'extern int selinux_disabled;' "$DEFS"; then
             {
               echo ''
-              echo '/* Kernel 4.4 compat: kernel punya selinux_disable (tanpa d), BakaSU nyari selinux_disabled */'
-              echo 'extern int selinux_disable;'
-              echo '#ifndef selinux_disabled'
-              echo '#define selinux_disabled selinux_disable'
-              echo '#endif'
+              echo '/* Kernel 4.4 compat: selinux_disabled (un-static dari security/selinux/hooks.c) */'
+              echo 'extern int selinux_disabled;'
             } >> "$DEFS"
-            echo "OK: alias selinux_disabled -> selinux_disable ditambah"
+            echo "OK: extern int selinux_disabled ditambah"
           else
-            echo "SKIP: alias sudah ada"
+            echo "SKIP: extern int selinux_disabled sudah ada"
           fi
 
-          # Verifikasi
-          grep -n 'selinux_disabled' "$DEFS" | tail -5
+          # 3) Verifikasi
+          echo "--- selinux_defs.h (selinux_disabled / selinux_disable) ---"
+          grep -nE 'selinux_disabled|selinux_disable' "$DEFS" || true
           
       - name: Build kernel
         working-directory: kernel
