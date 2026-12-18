@@ -897,6 +897,29 @@ jobs:
             exit 1
           fi
           
+      - name: Export selinux_disabled for BakaSU (kernel 4.4)
+        if: ${{ github.event.inputs.enable_ksu == 'true' }}
+        working-directory: kernel
+        run: |
+          set -e
+          HOOKS="security/selinux/hooks.c"
+          if [ -f "$HOOKS" ]; then
+            # 1) Pastikan CONFIG_SECURITY_SELINUX_DISABLE tetap aktif di .config
+            scripts/config --file out/.config --enable SECURITY_SELINUX_DISABLE
+
+            # 2) Hapus static dari deklarasi selinux_disabled
+            sed -i 's/^static int selinux_disabled/int selinux_disabled/' "$HOOKS"
+
+            # 3) Export simbolnya
+            if ! grep -q 'EXPORT_SYMBOL_GPL(selinux_disabled)' "$HOOKS"; then
+              echo 'EXPORT_SYMBOL_GPL(selinux_disabled);' >> "$HOOKS"
+              echo "OK: selinux_disabled di-export"
+            fi
+          else
+            echo "::error::$HOOKS tidak ada"
+            exit 1
+          fi
+          
       - name: Build kernel
         working-directory: kernel
         run: |
