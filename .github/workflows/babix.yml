@@ -234,6 +234,7 @@ jobs:
           ls -la Patches || true
           echo "=== Patches/Patch/ ==="
           ls -la Patches/Patch || true
+          
       - name: Setup KernelSU
         if: ${{ github.event.inputs.enable_ksu == 'true' }}
         working-directory: kernel
@@ -279,7 +280,20 @@ jobs:
             git ls-remote --heads "$KSU_REPO" | sed 's#.*refs/heads/#  - #' | head -30 || true
             exit 1
           fi
+          if [ "$KSU_FORK" = "bakasu" ]; then
+            # setup.sh hardcode clone upstream Baka-SU, arahkan ke fork pribadi
+            sed -i 's#github.com/Baka-SU/BakaSU#github.com/arazy79/BakaSU#g' /tmp/ksu_setup.sh
+            grep -n 'git clone' /tmp/ksu_setup.sh
+          fi
           bash /tmp/ksu_setup.sh "$KSU_BRANCH"
+          if [ "$KSU_FORK" = "bakasu" ]; then
+            if grep -q 'context_struct_compute_av_fn(policydb, &lo_scontext' KernelSU/kernel/feature/selinux_hide_susfs.c; then
+              echo "OK: patch selinux_hide ada di source yang ke-build"
+            else
+              echo "::error::patch selinux_hide TIDAK ada, yang ke-clone bukan fork arazy79 atau patch belum ke-commit ke main"
+              exit 1
+            fi
+          fi
           # tampilkan commit KernelSU yang kepakai, biar gampang di-pin lewat bakasu_ref
           if [ -d KernelSU ]; then
             KSU_SHA="$(git -C KernelSU rev-parse HEAD)"
@@ -295,6 +309,7 @@ jobs:
             echo "::error::drivers/kernelsu/Kconfig tidak ada, setup KernelSU gagal"
             exit 1
           fi
+          
       - name: KernelSU compat fixes for kernel 4.4
         if: ${{ github.event.inputs.enable_ksu == 'true' }}
         working-directory: kernel
